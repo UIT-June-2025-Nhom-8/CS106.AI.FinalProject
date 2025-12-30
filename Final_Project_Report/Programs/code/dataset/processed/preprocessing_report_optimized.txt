@@ -1,0 +1,20 @@
+================================================================================
+TREE-OPTIMIZED PREPROCESSING REPORT
+================================================================================
+
+Input file: ../dataset/raw/vietnam_housing_dataset.csv
+Raw data shape: (30229, 12)
+After basic preprocessing: (30229, 26)
+After enhanced preprocessing: (30113, 38)
+Train set: (24090, 42)
+Test set: (6023, 42)
+
+Rows removed (outliers): 116 (0.38%)
+
+Total features: 41
+Categorical encoded: 8
+Location stats fitted: Yes
+Scaling applied: No
+
+Configuration:
+{'preprocessing': {'outlier_removal': {'enabled': True, 'method': 'iqr', 'target_column': 'Price', 'params': {'iqr': {'multiplier': 1.5}}}, 'encoding': {'method': 'label', 'low_cardinality': {'columns': ['House direction', 'Balcony direction', 'Legal status', 'Furniture state', 'Area_binned', 'new_city']}, 'high_cardinality': {'columns': ['new_district', 'new_street_ward'], 'rare_threshold': 100}}, 'scaling': {'enabled': False, 'scale_interactions': False}, 'feature_engineering': {'interactions': {'enabled': True}, 'location_features': {'enabled': True}}, 'exclude_features': ['Address']}}

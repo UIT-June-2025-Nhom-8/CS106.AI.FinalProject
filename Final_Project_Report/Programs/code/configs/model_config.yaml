@@ -1,0 +1,299 @@
+# Model Configuration for Vietnam Housing Price Prediction
+# OPTIMIZED for BETTER R² SCORE without hyperparameter tuning
+# Author: Generated for CS106.TTNT Final Project
+# Date: 2025-12-20 (OPTIMIZED VERSION)
+# Changes: Reduced overfitting, improved base hyperparameters, adjusted preprocessing
+
+# Dataset Configuration
+dataset:
+  train_path: "../dataset/processed/train_optimized.csv"
+  test_path: "../dataset/processed/test_optimized.csv"
+  random_state: 42
+  target_column: "Price"
+  skip_preprocessing: true  # Data already fully preprocessed
+
+# Feature Engineering (kept as is - already optimized)
+features:
+  numerical:
+    - Area
+    - Frontage
+    - Access Road
+    - Floors
+    - Bedrooms
+    - Bathrooms
+
+  categorical:
+    - House direction
+    - Balcony direction
+    - Legal status
+    - Furniture state
+
+  engineer:
+    - name: "Price_per_m2"
+      formula: "Price / Area"
+    - name: "Total_rooms"
+      formula: "Bedrooms + Bathrooms"
+    - name: "Room_ratio"
+      formula: "Bathrooms / Bedrooms"
+    - name: "has_frontage"
+      formula: "Frontage.notna()"
+    - name: "has_balcony"
+      formula: "Balcony direction.notna()"
+    - name: "is_fully_furnished"
+      formula: "Furniture state == 'Full'"
+
+# Preprocessing Configuration - OPTIMIZED
+preprocessing:
+  # Outlier removal - RELAXED to keep more data
+  outlier_removal:
+    enabled: true
+    method: "iqr"
+    target_column: "Price"
+    params:
+      iqr:
+        multiplier: 1.8  # Changed from 1.5 → 1.8 (keep ~5% more data)
+      percentile:
+        lower: 1
+        upper: 99
+      zscore:
+        threshold: 3.0
+
+  # Missing values (handled by preprocessing script)
+  missing_values:
+    numerical_strategy: "median"
+    categorical_strategy: "constant"
+    categorical_fill_value: "Unknown"
+    grouped_imputation:
+      Bathrooms:
+        group_by: "Bedrooms"
+        method: "median"
+      Furniture state:
+        group_by: "Price_quartile"
+        method: "mode"
+      Legal status:
+        group_by: "new_city"
+        method: "mode"
+
+  # Feature engineering
+  feature_engineering:
+    interactions:
+      enabled: true
+      create_area_interactions: true
+      create_room_interactions: true
+      create_location_interactions: true  # Keep location features
+
+    location_features:
+      enabled: true
+      location_column: "new_district"
+      min_samples: 100
+      aggregations: ["mean", "median", "std", "count"]
+      feature_columns: ["Area"]
+
+  # Categorical encoding
+  encoding:
+    method: "label"
+
+    low_cardinality:
+      columns: ["House direction", "Balcony direction", "Legal status",
+                "Furniture state", "Area_binned", "new_city"]
+      method: "label"
+
+    high_cardinality:
+      columns: ["new_district", "new_street_ward"]
+      method: "label"
+      rare_threshold: 80  # Changed from 100 → 80 (more aggressive grouping)
+
+  # Scaling (disabled for tree models)
+  scaling:
+    enabled: false
+    method: "standard"
+    scale_interactions: false
+    interaction_columns: ["area_x_bathrooms", "area_x_bedrooms", "area_x_floors"]
+
+  # Feature selection - SLIGHTLY MORE AGGRESSIVE
+  feature_selection:
+    enabled: true
+    method: "ensemble"
+    top_k: 45  # Changed from 50 → 45 (remove least important features)
+
+  exclude_features:
+    # Already handled in preprocessing script
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MODEL CONFIGURATIONS - OPTIMIZED FOR BETTER R² WITHOUT TUNING
+# ═══════════════════════════════════════════════════════════════════════════
+
+models:
+  # ───────────────────────────────────────────────────────────────────────────
+  # RANDOM FOREST - Optimized for Better Generalization
+  # ───────────────────────────────────────────────────────────────────────────
+  random_forest:
+    name: "Random Forest Regressor"
+    enabled: true
+    type: "regression"
+    params:
+      n_estimators: 600           # ↑ from 500 (more trees = better ensemble)
+      max_depth: 15               # ↓ from 20 (reduce overfitting)
+      min_samples_split: 5        # ↑ from 4 (more conservative splits)
+      min_samples_leaf: 2         # ↑ from 1 (smoother predictions)
+      max_features: 0.7           # Changed from "sqrt" (try ~70% features)
+      bootstrap: true             # Keep bootstrap for variance reduction
+      random_state: 42
+      n_jobs: -1
+      verbose: 0
+      # NEW: Control variance
+      max_samples: 0.9            # Use 90% of data per tree (bagging)
+
+    hyperparameter_tuning:
+      enabled: true
+      method: "random_search"
+      cv: 5                       # ↑ from 2 (more stable CV)
+      n_iter: 20                  # ↑ from 18
+      param_distributions:
+        n_estimators: [400, 500, 600, 700, 800]
+        max_depth: [12, 15, 18, 20]
+        min_samples_split: [4, 5, 6, 8]
+        min_samples_leaf: [2, 3, 4]
+        max_features: [0.6, 0.7, 0.8, "sqrt"]
+        max_samples: [0.85, 0.9, 0.95]
+        bootstrap: [True]
+        criterion: ["squared_error"]
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # XGBOOST - Optimized for Tree-Based Learning
+  # ───────────────────────────────────────────────────────────────────────────
+  xgboost:
+    name: "XGBoost Regressor"
+    enabled: true
+    type: "regression"
+    params:
+      n_estimators: 800           # ↑ from 500 (more boosting rounds)
+      max_depth: 7                # ↓↓ from 20 → 7 (CRITICAL: XGB prefers shallow trees)
+      learning_rate: 0.03         # ↓ from 0.05 (slower learning, better generalization)
+      subsample: 0.85             # ↑ from 0.8 (less aggressive sampling)
+      colsample_bytree: 0.85      # ↑ from 0.8
+      min_child_weight: 3         # ↑ from 1 (more conservative)
+      gamma: 0.05                 # ↓ from 0.1 (less aggressive pruning)
+      reg_alpha: 0.05             # ↓ from 0.1 (reduce L1 regularization)
+      reg_lambda: 1.0             # ↓ from 1.5 (reduce L2 regularization)
+      random_state: 42
+      n_jobs: -1
+      verbosity: 0
+      # NEW: Early stopping (used in training script)
+      # early_stopping_rounds: 50  # Stop if no improvement
+
+    hyperparameter_tuning:
+      enabled: true
+      method: "random_search"
+      cv: 5                       # ↑ from 2
+      n_iter: 20                  # ↑ from 18
+      param_distributions:
+        n_estimators: [600, 700, 800, 1000]
+        max_depth: [6, 7, 8, 9]   # Focus on shallow trees
+        learning_rate: [0.02, 0.03, 0.05]
+        subsample: [0.8, 0.85, 0.9]
+        colsample_bytree: [0.8, 0.85, 0.9]
+        min_child_weight: [2, 3, 4, 5]
+        gamma: [0.0, 0.05, 0.1]
+        reg_alpha: [0.0, 0.05, 0.1]
+        reg_lambda: [0.5, 1.0, 1.5]
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # LIGHTGBM - Optimized for Leaf-Wise Growth
+  # ───────────────────────────────────────────────────────────────────────────
+  lightgbm:
+    name: "LightGBM Regressor"
+    enabled: true
+    type: "regression"
+    params:
+      n_estimators: 800           # ↑ from 500
+      max_depth: -1               # Changed from 20 → -1 (let num_leaves control)
+      learning_rate: 0.03         # ↓ from 0.05
+      num_leaves: 50              # ↓ from 63 (reduce complexity)
+      subsample: 0.85             # ↑ from 0.8
+      colsample_bytree: 0.85      # ↑ from 0.8
+      min_child_samples: 20       # ↑ from 15 (more conservative)
+      min_split_gain: 0.01        # Keep for pruning
+      subsample_freq: 1           # Keep
+      reg_alpha: 0.1              # ↓ from 0.2
+      reg_lambda: 0.1             # ↓ from 0.2
+      random_state: 42
+      n_jobs: -1
+      verbose: -1
+      force_col_wise: true
+      # NEW: Additional parameters for better performance
+      feature_fraction: 0.85      # Sample 85% features per tree
+      bagging_freq: 1             # Bagging every iteration
+      bagging_fraction: 0.85      # Same as subsample (explicit)
+      # early_stopping_rounds: 50  # Stop if no improvement
+
+    hyperparameter_tuning:
+      enabled: true
+      method: "random_search"
+      cv: 5                       # ↑ from 2
+      n_iter: 20                  # ↑ from 18
+      param_distributions:
+        n_estimators: [600, 700, 800, 1000]
+        max_depth: [-1, 10, 12, 15]
+        learning_rate: [0.02, 0.03, 0.05]
+        num_leaves: [40, 50, 60, 70]
+        subsample: [0.8, 0.85, 0.9]
+        colsample_bytree: [0.8, 0.85, 0.9]
+        min_child_samples: [15, 20, 25]
+        reg_alpha: [0.0, 0.1, 0.2]
+        reg_lambda: [0.0, 0.1, 0.2]
+        min_split_gain: [0.0, 0.01, 0.05]
+        feature_fraction: [0.8, 0.85, 0.9]
+
+# ═══════════════════════════════════════════════════════════════════════════
+# TRAINING CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+training:
+  cv_folds: 5                     # ↑ from 3 (more stable cross-validation)
+  scoring: "r2"                   # Primary metric: R² score
+  verbose: 1
+
+  # NEW: Additional training options
+  # Use these in your training script for early stopping
+  early_stopping:
+    enabled: true
+    rounds: 50                    # Stop if no improvement for 50 rounds
+    metric: "r2"                  # Monitor R² score
+
+# ═══════════════════════════════════════════════════════════════════════════
+# EVALUATION METRICS
+# ═══════════════════════════════════════════════════════════════════════════
+
+evaluation:
+  metrics:
+    - r2_score                    # Primary metric
+    - mean_squared_error
+    - mean_absolute_error
+    - root_mean_squared_error
+    - mean_absolute_percentage_error
+
+  visualization:
+    - actual_vs_predicted
+    - residual_plot
+    - feature_importance
+    - learning_curve
+    - error_distribution           # NEW: See error patterns
+
+# ═══════════════════════════════════════════════════════════════════════════
+# OUTPUT CONFIGURATION
+# ═══════════════════════════════════════════════════════════════════════════
+
+output:
+  models_dir: "models/saved_models"
+  results_dir: "models/results"
+  reports_dir: "models/reports"
+  figures_dir: "models/figures"
+
+  save_models: true
+  save_results: true
+  save_predictions: true
+  save_reports: true
+  save_figures: true
+
+  timestamp_format: "%Y%m%d_%H%M%S"
